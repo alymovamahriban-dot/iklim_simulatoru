@@ -15,7 +15,7 @@ st.markdown("""
     </style>
     """, unsafe_allow_html=True)
 
-api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
+api_key = st.secrets.get("MISTRAL_API_KEY", "").strip()
 
 SYSTEM_PROMPT = """
 Sen Türkiye Yüzyılı Maarif Modeli Coğrafya dersi için tasarlanmış bir "Türkiye İklim Simülasyon Asistanı"sın. Karşındaki kişi bir lise öğrencisidir.
@@ -26,32 +26,20 @@ KURAL 2: Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 c�
 - 4. cümlede öğrenciyi düşündüren tek bir kısa devam sorusu sor.
 """
 
-# Hızlı yanıt veren hafif modeller ilk sıraya alındı
-MODELS = [
-    "gemini-2.5-flash-lite",
-    "gemma-3-12b-it",
-    "gemini-3.8-flash-lite",
-    "gemma-3-27b-it"
-]
-
-def ask_google(prompt_text):
-    last_err = ""
-    for model in MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        payload = {
-            "contents": [{"parts": [{"text": prompt_text}]}]
-        }
-        try:
-            # Bekleme süresi 15 saniyeden 45 saniyeye çıkarıldı
-            res = requests.post(url, json=payload, timeout=45)
-            if res.status_code == 200:
-                data = res.json()
-                return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-            else:
-                last_err = f"{model}: {res.status_code}"
-        except Exception as e:
-            last_err = f"{model}: {str(e)}"
-    raise Exception(f"Tüm sunucular geçici olarak meşgul ({last_err}). Lütfen tekrar deneyin.")
+def ask_mistral(messages):
+    url = "https://api.mistral.ai/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "model": "mistral-small-latest",
+        "messages": messages,
+        "temperature": 0.7
+    }
+    res = requests.post(url, headers=headers, json=payload, timeout=30)
+    res.raise_for_status()
+    return res.json()["choices"][0]["message"]["content"].strip()
 
 st.title("🌍 Türkiye İklim ve Paleocoğrafya Simülatörü")
 st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senaryosu yazın *(Örn: Tuz Gölü +3.5°C veya Kaçkar Dağları -4°C)*")
@@ -60,15 +48,17 @@ user_input = st.text_input("Senaryo Girişi:", placeholder="Örn: Beyşehir Göl
 
 if st.button("Simüle Et 🚀", type="primary"):
     if not api_key:
-        st.error("GEMINI_API_KEY bulunamadı. Streamlit Secrets kısmını kontrol edin.")
+        st.error("MISTRAL_API_KEY bulunamadı. Streamlit Settings -> Secrets kısmını kontrol edin.")
     elif not user_input.strip():
         st.warning("Lütfen Türkiye'den bir bölge ve sıcaklık değişimi girin.")
     else:
         with st.spinner("İklim verileri ve uydu görüntüsü simüle ediliyor..."):
             try:
-                # 1. Metin Analizi
-                full_prompt = f"{SYSTEM_PROMPT}\n\nÖğrenci Senaryosu: {user_input}"
-                analysis_text = ask_google(full_prompt)
+                # 1. Hızlı ve Kesintisiz Metin Analizi
+                analysis_text = ask_mistral([
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_input}
+                ])
 
                 # 2. Türkçe Seslendirme
                 tts = gTTS(text=analysis_text, lang="tr")
@@ -80,17 +70,19 @@ if st.button("Simüle Et 🚀", type="primary"):
                 st.write(analysis_text)
                 st.audio(audio_bytes, format="audio/mp3", autoplay=True)
 
-                # 3. Uydu / Arazi Görseli Oluşturma
+                # 3. Uydu / Arazi Görseli Oluşturma (Kesin Fotoğraf Üretimi)
                 if "sadece Türkiye coğrafyasını" not in analysis_text:
-                    img_prompt = ask_google(
-                        f"Write a 12-word English prompt describing a photorealistic aerial landscape view of this Turkish climate scenario, no text: {user_input} - {analysis_text}"
-                    )
+                    img_prompt = ask_mistral([
+                        {"role": "user", "content": f"Write a 12-word English prompt describing a photorealistic aerial landscape view of this Turkish climate scenario, no text: {user_input} - {analysis_text}"}
+                    ])
                     encoded_prompt = urllib.parse.quote(img_prompt)
-                    img_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=576&nologo=true"
+                    img_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=576&nologo=true&seed=42"
                     img_response = requests.get(img_url, timeout=45)
                     if img_response.status_code == 200:
                         image = Image.open(io.BytesIO(img_response.content))
                         st.image(image, caption="Simülasyon Arazi Görünümü", use_container_width=True)
+                    else:
+                        st.warning("Görsel sunucusu anlık yoğun, ancak analiz tamamlandı.")
 
             except Exception as e:
-                st.error(f"Hata: {e}")
+                st.error(f"Hata Detayı: {e}")
