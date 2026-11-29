@@ -1,4 +1,5 @@
 import io
+import random
 import urllib.parse
 import requests
 import streamlit as st
@@ -57,7 +58,7 @@ if st.button("Simüle Et 🚀", type="primary"):
     else:
         with st.spinner("İklim verileri ve uydu görüntüsü simüle ediliyor..."):
             try:
-                # 1. Claude ile Kesintisiz ve Hızlı Metin Analizi
+                # 1. Claude ile Öğrencinin Seçtiği Türkiye Bölgesine Özel Analiz
                 analysis_text = ask_claude(user_input, system_prompt=SYSTEM_PROMPT)
 
                 # 2. Türkçe Seslendirme
@@ -70,17 +71,20 @@ if st.button("Simüle Et 🚀", type="primary"):
                 st.write(analysis_text)
                 st.audio(audio_bytes, format="audio/mp3", autoplay=True)
 
-                # 3. Uydu / Arazi Görseli Oluşturma
+                # 3. Öğrencinin Girdiği Yere ve Hava Değişimine Birebir Uygun Görsel
                 if "sadece Türkiye coğrafyasını" not in analysis_text:
                     img_prompt = ask_claude(
-                        f"Write a 12-word English prompt describing a photorealistic aerial landscape view of this Turkish climate scenario, no text: {user_input} - {analysis_text}"
+                        f"Create a 15-word photorealistic aerial satellite view prompt in English specifically depicting the geographical climate impact described here (no text, no labels): Scenario: {user_input} | Effect: {analysis_text}"
                     )
                     encoded_prompt = urllib.parse.quote(img_prompt)
-                    img_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=576&nologo=true&seed=42"
-                    img_response = requests.get(img_url, timeout=45)
+                    unique_req_id = random.randint(1000, 999999)
+                    img_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=576&nologo=true&seed={unique_req_id}"
+                    img_response = requests.get(img_url, timeout=60)
                     if img_response.status_code == 200:
                         image = Image.open(io.BytesIO(img_response.content))
-                        st.image(image, caption="Simülasyon Arazi Görünümü", use_container_width=True)
+                        st.image(image, caption=f"{user_input} - Simülasyon Arazi Görünümü", use_container_width=True)
+                    else:
+                        st.info("Görsel sunucusu şu an yoğun, ancak sesli ve yazılı analiz tamamlandı.")
 
             except Exception as e:
                 st.error(f"Hata Detayı: {e}")
