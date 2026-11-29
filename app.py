@@ -1,5 +1,6 @@
-import os
 import io
+import urllib.parse
+import requests
 import streamlit as st
 from PIL import Image
 from gtts import gTTS
@@ -8,7 +9,6 @@ from google.genai import types
 
 st.set_page_config(page_title="Türkiye İklim Simülatörü", page_icon="🌍", layout="centered")
 
-# Üstteki GitHub/Streamlit menülerini gizle (öğrenci sadece sade sayfayı görsün)
 st.markdown("""
     <style>
     #MainMenu {visibility: hidden;}
@@ -17,7 +17,8 @@ st.markdown("""
     </style>
     """, unsafe_allow_html=True)
 
-client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
+client = genai.Client(api_key=api_key)
 
 SYSTEM_PROMPT = """
 Sen Türkiye Yüzyılı Maarif Modeli Coğrafya dersi için tasarlanmış bir "Türkiye İklim Simülasyon Asistanı"sın. Karşındaki kişi bir lise öğrencisidir.
@@ -34,46 +35,46 @@ st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senar
 user_input = st.text_input("Senaryo Girişi:", placeholder="Örn: Beyşehir Gölü +4°C ısınırsa ne olur?")
 
 if st.button("Simüle Et 🚀", type="primary"):
-    if not user_input.strip():
+    if not api_key:
+        st.error("GEMINI_API_KEY bulunamadı. Streamlit Settings -> Secrets kısmını kontrol edin.")
+    elif not user_input.strip():
         st.warning("Lütfen Türkiye'den bir bölge ve sıcaklık değişimi girin.")
     else:
         with st.spinner("İklim verileri ve uydu görüntüsü simüle ediliyor..."):
-            # 1. Metin Analizi
-            text_res = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=user_input,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
-                    temperature=0.7
-                )
-            )
-            analysis_text = text_res.text.strip()
-
-            # 2. Seslendirme
-            tts = gTTS(text=analysis_text, lang="tr")
-            audio_bytes = io.BytesIO()
-            tts.write_to_fp(audio_bytes)
-            audio_bytes.seek(0)
-
-            st.subheader("Coğrafi Analiz")
-            st.write(analysis_text)
-            st.audio(audio_bytes, format="audio/mp3", autoplay=True)
-
-            # 3. Görsel Oluşturma (Türkiye dışı uyarısı yoksa)
-            if "sadece Türkiye coğrafyasını" not in analysis_text:
-                img_prompt_res = client.models.generate_content(
-                    model="gemini-2.5-flash",
-                    contents=f"Convert this Turkish geography scenario into a 15-word photorealistic aerial satellite landscape prompt in English, no text in image: {user_input} - {analysis_text}"
-                )
-                img_prompt = img_prompt_res.text.strip()
-                try:
-                    img_res = client.models.generate_images(
-                        model="imagen-3.0-generate-002",
-                        prompt=img_prompt,
-                        config=types.GenerateImagesConfig(number_of_images=1, aspect_ratio="16:9")
+            try:
+                # 1. Metin Analizi (Ücretsiz katmanda en kararlı model: gemini-2.0-flash)
+                text_res = client.models.generate_content(
+                    model="gemini-2.0-flash",
+                    contents=user_input,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM_PROMPT,
+                        temperature=0.7
                     )
-                    for generated_image in img_res.generated_images:
-                        image = Image.open(io.BytesIO(generated_image.image.image_bytes))
+                )
+                analysis_text = text_res.text.strip()
+
+                # 2. Seslendirme
+                tts = gTTS(text=analysis_text, lang="tr")
+                audio_bytes = io.BytesIO()
+                tts.write_to_fp(audio_bytes)
+                audio_bytes.seek(0)
+
+                st.subheader("Coğrafi Analiz")
+                st.write(analysis_text)
+                st.audio(audio_bytes, format="audio/mp3", autoplay=True)
+
+                # 3. Görsel Oluşturma (Ücretsiz katmanda kota/hata takılmaması için doğrudan sunucu üzerinden indirip ekrana basar)
+                if "sadece Türkiye coğrafyasını" not in analysis_text:
+                    img_prompt_res = client.models.generate_content(
+                        model="gemini-2.0-flash",
+                        contents=f"Write a 12-word English prompt describing a photorealistic aerial landscape view of this Turkish climate scenario, no text: {user_input} - {analysis_text}"
+                    )
+                    encoded_prompt = urllib.parse.quote(img_prompt_res.text.strip())
+                    img_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=576&nologo=true"
+                    img_response = requests.get(img_url, timeout=30)
+                    if img_response.status_code == 200:
+                        image = Image.open(io.BytesIO(img_response.content))
                         st.image(image, caption="Simülasyon Arazi Görünümü", use_container_width=True)
-                except Exception:
-                    pass
+
+            except Exception as e:
+                st.error(f"API Hatası Detayı: {e}")
