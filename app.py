@@ -20,6 +20,8 @@ st.markdown("""
 api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
 client = genai.Client(api_key=api_key)
 
+MODEL_NAME = "gemini-3.8-flash"
+
 SYSTEM_PROMPT = """
 Sen Türkiye Yüzyılı Maarif Modeli Coğrafya dersi için tasarlanmış bir "Türkiye İklim Simülasyon Asistanı"sın. Karşındaki kişi bir lise öğrencisidir.
 KURAL 1: SADECE Türkiye sınırları içindeki yerler (göl, dağ, ova, şehir) için analiz yap. Türkiye dışından bir yer yazılırsa sadece "Bu simülatör sadece Türkiye coğrafyasını analiz etmek üzere tasarlanmıştır. Lütfen Türkiye'den bir yer seçin (Örneğin: Tuz Gölü +3°C)." yaz.
@@ -42,9 +44,9 @@ if st.button("Simüle Et 🚀", type="primary"):
     else:
         with st.spinner("İklim verileri ve uydu görüntüsü simüle ediliyor..."):
             try:
-                # 1. Metin Analizi (Ücretsiz katmanda en kararlı model: gemini-2.0-flash)
+                # 1. Metin Analizi
                 text_res = client.models.generate_content(
-                    model="gemini-2.0-flash",
+                    model=MODEL_NAME,
                     contents=user_input,
                     config=types.GenerateContentConfig(
                         system_instruction=SYSTEM_PROMPT,
@@ -63,10 +65,10 @@ if st.button("Simüle Et 🚀", type="primary"):
                 st.write(analysis_text)
                 st.audio(audio_bytes, format="audio/mp3", autoplay=True)
 
-                # 3. Görsel Oluşturma (Ücretsiz katmanda kota/hata takılmaması için doğrudan sunucu üzerinden indirip ekrana basar)
+                # 3. Görsel Oluşturma
                 if "sadece Türkiye coğrafyasını" not in analysis_text:
                     img_prompt_res = client.models.generate_content(
-                        model="gemini-2.0-flash",
+                        model=MODEL_NAME,
                         contents=f"Write a 12-word English prompt describing a photorealistic aerial landscape view of this Turkish climate scenario, no text: {user_input} - {analysis_text}"
                     )
                     encoded_prompt = urllib.parse.quote(img_prompt_res.text.strip())
