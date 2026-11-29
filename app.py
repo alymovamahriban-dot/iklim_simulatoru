@@ -21,8 +21,8 @@ st.markdown("""
 api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
 client = genai.Client(api_key=api_key)
 
-# Yoğunluk (503) durumunda sırayla denenecek modeller
-MODELS = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-2.5-flash"]
+# Sadece aktif modeller (eski 2.0 ve 2.5 kaldırıldı)
+MODELS = ["gemini-3.8-flash-lite", "gemini-3.8-flash"]
 
 SYSTEM_PROMPT = """
 Sen Türkiye Yüzyılı Maarif Modeli Coğrafya dersi için tasarlanmış bir "Türkiye İklim Simülasyon Asistanı"sın. Karşındaki kişi bir lise öğrencisidir.
@@ -36,7 +36,7 @@ KURAL 2: Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 c�
 def generate_with_fallback(contents, system_instruction=None):
     last_error = None
     for model_name in MODELS:
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 config = types.GenerateContentConfig(temperature=0.7)
                 if system_instruction:
@@ -48,8 +48,8 @@ def generate_with_fallback(contents, system_instruction=None):
                 )
             except Exception as e:
                 last_error = e
-                if "503" in str(e) or "UNAVAILABLE" in str(e):
-                    time.sleep(1)
+                if "503" in str(e) or "UNAVAILABLE" in str(e) or "429" in str(e):
+                    time.sleep(2)
                     continue
                 else:
                     break
@@ -68,7 +68,7 @@ if st.button("Simüle Et 🚀", type="primary"):
     else:
         with st.spinner("İklim verileri ve uydu görüntüsü simüle ediliyor..."):
             try:
-                # 1. Metin Analizi (Otomatik yedekli)
+                # 1. Metin Analizi
                 text_res = generate_with_fallback(user_input, system_instruction=SYSTEM_PROMPT)
                 analysis_text = text_res.text.strip()
 
