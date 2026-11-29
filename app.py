@@ -26,12 +26,12 @@ KURAL 2: Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 c�
 - 4. cümlede öğrenciyi düşündüren tek bir kısa devam sorusu sor.
 """
 
-# Farklı sunucu kümelerinde çalışan tüm aktif modeller (biri meşgulse anında diğerine geçer)
+# Hızlı yanıt veren hafif modeller ilk sıraya alındı
 MODELS = [
-    "gemma-3-27b-it",
     "gemini-2.5-flash-lite",
+    "gemma-3-12b-it",
     "gemini-3.8-flash-lite",
-    "gemini-3.8-flash"
+    "gemma-3-27b-it"
 ]
 
 def ask_google(prompt_text):
@@ -42,14 +42,15 @@ def ask_google(prompt_text):
             "contents": [{"parts": [{"text": prompt_text}]}]
         }
         try:
-            res = requests.post(url, json=payload, timeout=15)
+            # Bekleme süresi 15 saniyeden 45 saniyeye çıkarıldı
+            res = requests.post(url, json=payload, timeout=45)
             if res.status_code == 200:
                 data = res.json()
                 return data["candidates"][0]["content"]["parts"][0]["text"].strip()
             else:
                 last_err = f"{model}: {res.status_code}"
         except Exception as e:
-            last_err = str(e)
+            last_err = f"{model}: {str(e)}"
     raise Exception(f"Tüm sunucular geçici olarak meşgul ({last_err}). Lütfen tekrar deneyin.")
 
 st.title("🌍 Türkiye İklim ve Paleocoğrafya Simülatörü")
@@ -65,7 +66,7 @@ if st.button("Simüle Et 🚀", type="primary"):
     else:
         with st.spinner("İklim verileri ve uydu görüntüsü simüle ediliyor..."):
             try:
-                # 1. Metin Analizi (İlk sıradaki gemma-3-27b-it hiç 503 vermez)
+                # 1. Metin Analizi
                 full_prompt = f"{SYSTEM_PROMPT}\n\nÖğrenci Senaryosu: {user_input}"
                 analysis_text = ask_google(full_prompt)
 
@@ -86,7 +87,7 @@ if st.button("Simüle Et 🚀", type="primary"):
                     )
                     encoded_prompt = urllib.parse.quote(img_prompt)
                     img_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=576&nologo=true"
-                    img_response = requests.get(img_url, timeout=30)
+                    img_response = requests.get(img_url, timeout=45)
                     if img_response.status_code == 200:
                         image = Image.open(io.BytesIO(img_response.content))
                         st.image(image, caption="Simülasyon Arazi Görünümü", use_container_width=True)
