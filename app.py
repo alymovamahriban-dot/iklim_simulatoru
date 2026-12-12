@@ -27,7 +27,6 @@ KURAL 2: Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 c�
 """
 
 def call_ai_studio(model_name, payload):
-    """Google AI Studio (Tier 1) uç noktasına doğrudan bağlanır."""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
     res = requests.post(url, json=payload, timeout=60)
     if res.status_code != 200:
@@ -36,8 +35,15 @@ def call_ai_studio(model_name, payload):
 
 def ask_gemini_text(prompt_text):
     payload = {"contents": [{"parts": [{"text": prompt_text}]}]}
-    data = call_ai_studio("gemini-2.5-flash", payload)
-    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    last_err = None
+    # Hata mesajında önerilen en güncel 2026 modellerini sırayla dener
+    for model in ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3-flash-preview", "gemini-flash-latest"]:
+        try:
+            data = call_ai_studio(model, payload)
+            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        except Exception as e:
+            last_err = e
+    raise last_err
 
 def get_reference_photo_bytes(place_tr):
     headers = {"User-Agent": "TurkiyeIklimSimulatoru/4.0 (Educational App)"}
@@ -92,12 +98,23 @@ def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None
         "generationConfig": {"responseModalities": ["IMAGE"]}
     }
 
-    data = call_ai_studio("gemini-2.5-flash-image", payload)
-    for candidate in data.get("candidates", []):
-        for part in candidate.get("content", {}).get("parts", []):
-            inline_data = part.get("inlineData") or part.get("inline_data")
-            if inline_data and "data" in inline_data:
-                return base64.b64decode(inline_data["data"])
+    # Aktif Nano Banana / Gemini görüntü modellerini sırayla dener
+    img_models = [
+        "gemini-2.5-flash-image",
+        "gemini-3-pro-image-preview",
+        "gemini-3.5-flash-image",
+        "nano-banana-pro-preview"
+    ]
+    for img_model in img_models:
+        try:
+            data = call_ai_studio(img_model, payload)
+            for candidate in data.get("candidates", []):
+                for part in candidate.get("content", {}).get("parts", []):
+                    inline_data = part.get("inlineData") or part.get("inline_data")
+                    if inline_data and "data" in inline_data:
+                        return base64.b64decode(inline_data["data"])
+        except Exception:
+            pass
     return None
 
 @st.cache_data(ttl=3600, show_spinner=False)
