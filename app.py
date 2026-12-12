@@ -26,17 +26,17 @@ KURAL 2: Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 c�
 - 4. cümlede öğrenciyi düşündüren tek bir kısa devam sorusu sor.
 """
 
-def call_vertex_express(model_name, payload):
-    """AQ. formatındaki Vertex AI Express anahtarları için doğrudan uç nokta."""
-    url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model_name}:generateContent?key={api_key}"
+def call_ai_studio(model_name, payload):
+    """Google AI Studio (Tier 1) uç noktasına doğrudan bağlanır."""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
     res = requests.post(url, json=payload, timeout=60)
     if res.status_code != 200:
         raise Exception(f"HTTP {res.status_code} ({model_name}): {res.text[:250]}")
     return res.json()
 
 def ask_gemini_text(prompt_text):
-    payload = {"contents": [{"role": "user", "parts": [{"text": prompt_text}]}]}
-    data = call_vertex_express("gemini-2.5-flash", payload)
+    payload = {"contents": [{"parts": [{"text": prompt_text}]}]}
+    data = call_ai_studio("gemini-2.5-flash", payload)
     return data["candidates"][0]["content"]["parts"][0]["text"].strip()
 
 def get_reference_photo_bytes(place_tr):
@@ -88,11 +88,11 @@ def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None
         })
 
     payload = {
-        "contents": [{"role": "user", "parts": parts}],
+        "contents": [{"parts": parts}],
         "generationConfig": {"responseModalities": ["IMAGE"]}
     }
 
-    data = call_vertex_express("gemini-2.5-flash-image", payload)
+    data = call_ai_studio("gemini-2.5-flash-image", payload)
     for candidate in data.get("candidates", []):
         for part in candidate.get("content", {}).get("parts", []):
             inline_data = part.get("inlineData") or part.get("inline_data")
