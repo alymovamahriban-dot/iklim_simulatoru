@@ -22,12 +22,13 @@ Sen Türkiye Yüzyılı Maarif Modeli Coğrafya dersi için tasarlanmış, bilim
 
 KURAL 1 (KAPSAM): Türkiye sınırları içindeki TÜM yerleşim yerleri (il, ilçe, köy), göller, akarsular, dağlar, ovalar ve kıyılar için analiz yap. SADECE kesin olarak Türkiye dışından bir yer (örneğin Paris, Nil Nehri) yazılırsa "Bu simülatör sadece Türkiye coğrafyasını analiz etmek üzere tasarlanmıştır. Lütfen Türkiye'den bir yer seçin (Örneğin: Sapanca Gölü +3°C)." yaz.
 
-KURAL 2 (BİLİMSEL ÖLÇÜLÜLÜK - ABARTI YASAK):
-- Öğrenci "+25", "+30", "-15" gibi bir değer yazdığında bunun o bölgedeki HAVA SICAKLIĞI senaryosu olduğunu dikkate al; "+2°C, +4°C" gibi küçük değerlerde ise uzun vadeli iklim değişimi etkisini analiz et.
-- Fiziki coğrafya gerçeklerine sadık kal: Van Gölü gibi çok derin (451 m) tektonik göller veya akıntılı/tuzlu İstanbul Boğazı asla tamamen kurumaz ya da baştan başa buz tutmaz. Değişimleri bilimsel ölçekte anlat (örneğin Van Gölü'nde buharlaşma artışıyla kıyıda birkaç metrelik çekilme ve mikrobiyalitlerin görünür hale gelmesi; Boğaz'da sadece durgun koylarda ince kıyı buzlanması gibi).
+KURAL 2 (MEVSİM NORMALLERİ VE BİLİMSEL GERÇEKLİK):
+- Önce girilen sıcaklığın o bölgenin iklim tipine (örneğin Sapanca Gölü için Karadeniz/Marmara geçiş iklimi ve gür yeşil orman örtüsü) göre olağan mı yoksa ekstrem (aşırı) mi olduğunu değerlendir.
+- Örneğin Sapanca Gölü için +25°C zaten olağan bir ilkbahar/yaz sıcaklığıdır; bu durumda göl kurumaz, yeşil orman dokusu korunur ve ekosistem dengededir. Ancak +38°C/+40°C aşırı sıcak hava dalgası veya +4°C uzun vadeli küresel ısınma senaryosunda buharlaşma artışı ve kıyı çekilmesi yaşanır.
+- Van Gölü (451 m derinlik) veya akıntılı İstanbul Boğazı gibi büyük su kütlelerinde asla tamamen kuruma veya baştan başa donma gibi gerçek dışı abartılar yapma.
 
 KURAL 3 (ÜSLUP): Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 cümlelik, akıcı bir belgesel anlatıcısı diliyle tek paragraf yaz:
-- İlk 2 cümlede gerçekçi fiziki coğrafya değişimini anlat.
+- İlk 2 cümlede o sıcaklığın bölgenin gerçek bitki örtüsü ve su kütlesi üzerindeki bilimsel durumunu (olağan normalse dengeli durumunu, ekstremse gerçekçi etkisini) anlat.
 - 3. cümlede tarım ve yerel halkın yaşamına etkisini özetle.
 - 4. cümlede öğrenciyi düşündüren tek bir kısa devam sorusu sor.
 """
@@ -51,9 +52,12 @@ def ask_gemini_text(prompt_text):
     raise last_err
 
 def get_reference_photo_bytes(place_tr):
-    headers = {"User-Agent": "TurkiyeIklimSimulatoru/5.0 (Educational App)"}
-    wiki_url = "https://tr.wikipedia.org/w/api.php"
+    """Wikipedia ana görselini veya Wikimedia Commons üzerindeki gerçek doğa fotoğrafını bulur."""
+    headers = {"User-Agent": "TurkiyeIklimSimulatoru/6.0 (Educational App)"}
+    
+    # 1. Türkçe Wikipedia ana görseli
     try:
+        wiki_url = "https://tr.wikipedia.org/w/api.php"
         params = {
             "action": "query",
             "titles": place_tr,
@@ -74,13 +78,42 @@ def get_reference_photo_bytes(place_tr):
                         return img_r.content
     except Exception:
         pass
+
+    # 2. Ana görsel harita/PNG ise Wikimedia Commons'tan gerçek JPG doğa fotoğrafı çek
+    try:
+        commons_url = "https://commons.wikimedia.org/w/api.php"
+        params = {
+            "action": "query",
+            "generator": "search",
+            "gsrsearch": f'filetype:bitmap "{place_tr}"',
+            "gsrnamespace": 6,
+            "gsrlimit": 5,
+            "prop": "imageinfo",
+            "iiprop": "url",
+            "iiurlwidth": 800,
+            "format": "json"
+        }
+        r = requests.get(commons_url, params=params, headers=headers, timeout=10)
+        pages = r.json().get("query", {}).get("pages", {})
+        for page in pages.values():
+            thumb_url = page.get("imageinfo", [{}])[0].get("thumburl")
+            if thumb_url and thumb_url.lower().endswith((".jpg", ".jpeg")):
+                img_r = requests.get(thumb_url, headers=headers, timeout=10)
+                if img_r.status_code == 200 and len(img_r.content) > 15000:
+                    return img_r.content
+    except Exception:
+        pass
+
     return None
 
 def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None):
-    # Görsel tarifini özellikle gerçekçi ve abartısız olacak şekilde oluşturur
+    # Bölgenin gerçek bitki örtüsünü (orman, bozkır, dağ vb.) ve sıcaklığın olağan olup olmadığını açıkça tarif eder
     visual_prompt = ask_gemini_text(
-        f"""Write a scientifically realistic, subtle, non-exaggerated English visual description (max 30 words, no text/labels) based on this geography scenario. 
-        CRITICAL RULE: Never drain deep lakes completely and never freeze entire deep seas/straits solid. Only show realistic shoreline changes (e.g., slight shoreline retreat of a few meters, drier shore vegetation, light coastal frost/snow).
+        f"""Write a scientifically accurate, realistic English visual description (max 35 words, no text/labels) of this Turkish location under the given scenario.
+        CRITICAL RULES:
+        1. Describe the location's TRUE real-world biome and vegetation (for example, Sapanca Lake is surrounded by lush green forested mountains/Samanlı Mountains, NOT barren steppe; Tuz Gölü is flat white salt steppe).
+        2. If the given temperature is normal seasonal weather (like +25°C in summer/spring for Sapanca), show a normal, healthy, full blue lake with lush green trees and NO drought, NO mist/fog, and NO cracked mud.
+        3. Only show drought/retreat if the scenario explicitly describes extreme heatwaves (+38°C or higher) or multi-degree global warming anomalies.
         Scenario: {scenario_query} | Scientific Analysis: {analysis_text}"""
     )
 
@@ -94,11 +127,11 @@ def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None
             }
         })
         parts.append({
-            "text": f"Edit this real photograph with a subtle, scientifically accurate, realistic seasonal/climate adjustment: {visual_prompt}. Keep the main water body and landscape intact, avoid apocalyptic exaggeration, photorealistic documentary style, no text."
+            "text": f"Keep the exact real-world geography, mountains, and vegetation of this Turkish location photograph, and adjust only the weather/seasonal appearance to match: {visual_prompt}. Photorealistic documentary photograph, no exaggeration, no text."
         })
     else:
         parts.append({
-            "text": f"Subtle, scientifically realistic documentary photograph in Turkey showing: {visual_prompt}. Natural lighting, realistic geography without exaggeration, no text."
+            "text": f"Photorealistic documentary photograph of the real Turkish location showing: {visual_prompt}. Accurate local vegetation and terrain, natural daylight, no exaggeration, no text."
         })
 
     payload = {
@@ -144,9 +177,9 @@ def generate_simulation_cached(clean_query):
     return analysis_text, audio_data, image_data
 
 st.title("🌍 Türkiye İklim ve Paleocoğrafya Simülatörü")
-st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senaryosu yazın *(Örn: Van Gölü +30°C veya Kaçkar Dağları -4°C)*")
+st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senaryosu yazın *(Örn: Sapanca Gölü +25°C veya Sapanca Gölü +40°C)*")
 
-user_input = st.text_input("Senaryo Girişi:", placeholder="Örn: Van Gölü +30°C veya Sapanca Gölü +3°C")
+user_input = st.text_input("Senaryo Girişi:", placeholder="Örn: Sapanca Gölü +25°C veya Tuz Gölü +4°C ısınma")
 
 if st.button("Simüle Et 🚀", type="primary"):
     if not api_key:
