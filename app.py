@@ -1,4 +1,5 @@
 import io
+import time
 import random
 import urllib.parse
 import requests
@@ -45,6 +46,46 @@ def ask_claude(user_prompt, system_prompt=None):
     res.raise_for_status()
     return res.json()["content"][0]["text"].strip()
 
+# Aynı sorgu tekrar girilirse sunucuyu yormadan anında hafızadan getirir
+@st.cache_data(ttl=3600, show_spinner=False)
+def generate_simulation_cached(clean_query):
+    # 1. Metin Analizi
+    analysis_text = ask_claude(clean_query, system_prompt=SYSTEM_PROMPT)
+
+    # 2. Türkçe Seslendirme
+    tts = gTTS(text=analysis_text, lang="tr")
+    audio_bytes = io.BytesIO()
+    tts.write_to_fp(audio_bytes)
+    audio_data = audio_bytes.getvalue()
+
+    # 3. Uydu / Arazi Görseli (Çoklu Model & Tekrar Deneme Korumalı)
+    image_data = None
+    if "sadece Türkiye coğrafyasını" not in analysis_text:
+        img_prompt = ask_claude(
+            f"Create a 14-word photorealistic aerial landscape prompt in English specifically depicting this Turkish climate impact (no text, no labels): Scenario: {clean_query} | Effect: {analysis_text}"
+        )
+        encoded_prompt = urllib.parse.quote(img_prompt)
+        
+        # Yoğunluk anında farklı görsel motorlarına otomatik geçiş yapar
+        img_models = ["flux", "turbo", "flux-realism"]
+        for attempt in range(3):
+            model_choice = img_models[attempt % len(img_models)]
+            unique_seed = random.randint(1000, 999999)
+            img_url = (
+                f"https://image.pollinations.ai/prompt/{encoded_prompt}"
+                f"?width=768&height=432&model={model_choice}&nologo=true&seed={unique_seed}"
+            )
+            try:
+                img_response = requests.get(img_url, timeout=35)
+                if img_response.status_code == 200 and len(img_response.content) > 5000:
+                    image_data = img_response.content
+                    break
+            except Exception:
+                pass
+            time.sleep(2 + attempt)  # Sıkışıklığı açmak için kısa bekleme
+
+    return analysis_text, audio_data, image_data
+
 st.title("🌍 Türkiye İklim ve Paleocoğrafya Simülatörü")
 st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senaryosu yazın *(Örn: Tuz Gölü +3.5°C veya Kaçkar Dağları -4°C)*")
 
@@ -56,35 +97,20 @@ if st.button("Simüle Et 🚀", type="primary"):
     elif not user_input.strip():
         st.warning("Lütfen Türkiye'den bir bölge ve sıcaklık değişimi girin.")
     else:
-        with st.spinner("İklim verileri ve uydu görüntüsü simüle ediliyor..."):
+        with st.spinner("İklim verileri, sesli anlatım ve uydu görüntüsü hazırlanıyor..."):
             try:
-                # 1. Claude ile Öğrencinin Seçtiği Türkiye Bölgesine Özel Analiz
-                analysis_text = ask_claude(user_input, system_prompt=SYSTEM_PROMPT)
-
-                # 2. Türkçe Seslendirme
-                tts = gTTS(text=analysis_text, lang="tr")
-                audio_bytes = io.BytesIO()
-                tts.write_to_fp(audio_bytes)
-                audio_bytes.seek(0)
+                normalized_input = " ".join(user_input.strip().split())
+                analysis_text, audio_data, image_data = generate_simulation_cached(normalized_input)
 
                 st.subheader("Coğrafi Analiz")
                 st.write(analysis_text)
-                st.audio(audio_bytes, format="audio/mp3", autoplay=True)
+                st.audio(audio_data, format="audio/mp3", autoplay=True)
 
-                # 3. Öğrencinin Girdiği Yere ve Hava Değişimine Birebir Uygun Görsel
-                if "sadece Türkiye coğrafyasını" not in analysis_text:
-                    img_prompt = ask_claude(
-                        f"Create a 15-word photorealistic aerial satellite view prompt in English specifically depicting the geographical climate impact described here (no text, no labels): Scenario: {user_input} | Effect: {analysis_text}"
-                    )
-                    encoded_prompt = urllib.parse.quote(img_prompt)
-                    unique_req_id = random.randint(1000, 999999)
-                    img_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=576&nologo=true&seed={unique_req_id}"
-                    img_response = requests.get(img_url, timeout=60)
-                    if img_response.status_code == 200:
-                        image = Image.open(io.BytesIO(img_response.content))
-                        st.image(image, caption=f"{user_input} - Simülasyon Arazi Görünümü", use_container_width=True)
-                    else:
-                        st.info("Görsel sunucusu şu an yoğun, ancak sesli ve yazılı analiz tamamlandı.")
+                if image_data:
+                    image = Image.open(io.BytesIO(image_data))
+                    st.image(image, caption=f"{normalized_input} - Simülasyon Arazi Görünümü", use_container_width=True)
+                elif "sadece Türkiye coğrafyasını" not in analysis_text:
+                    st.info("Görsel sunucusu geçici olarak meşgul, lütfen birkaç saniye sonra tekrar 'Simüle Et' butonuna basın.")
 
             except Exception as e:
-                st.error(f"Hata Detayı: {e}")
+                st.error(f"Bir hata oluştu: {e}")
