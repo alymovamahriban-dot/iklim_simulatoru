@@ -26,29 +26,18 @@ KURAL 2: Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 c�
 - 4. cümlede öğrenciyi düşündüren tek bir kısa devam sorusu sor.
 """
 
-def call_google_api(model_name, payload):
-    """Hem AQ. (Vertex AI Express) hem AIza (AI Studio) anahtarlarını destekler."""
-    endpoints = [
-        f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model_name}:generateContent?key={api_key}",
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
-    ]
-    last_res = None
-    for url in endpoints:
-        res = requests.post(url, json=payload, timeout=60)
-        if res.status_code == 200:
-            return res.json()
-        last_res = res
-    last_res.raise_for_status()
+def call_vertex_express(model_name, payload):
+    """AQ. formatındaki Vertex AI Express anahtarları için doğrudan uç nokta."""
+    url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model_name}:generateContent?key={api_key}"
+    res = requests.post(url, json=payload, timeout=60)
+    if res.status_code != 200:
+        raise Exception(f"HTTP {res.status_code} ({model_name}): {res.text[:250]}")
+    return res.json()
 
 def ask_gemini_text(prompt_text):
     payload = {"contents": [{"role": "user", "parts": [{"text": prompt_text}]}]}
-    for model in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
-        try:
-            data = call_google_api(model, payload)
-            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        except Exception as e:
-            last_err = e
-    raise last_err
+    data = call_vertex_express("gemini-2.5-flash", payload)
+    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
 
 def get_reference_photo_bytes(place_tr):
     headers = {"User-Agent": "TurkiyeIklimSimulatoru/4.0 (Educational App)"}
@@ -103,16 +92,12 @@ def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None
         "generationConfig": {"responseModalities": ["IMAGE"]}
     }
 
-    for img_model in ["gemini-2.5-flash-image", "gemini-2.0-flash-exp"]:
-        try:
-            data = call_google_api(img_model, payload)
-            for candidate in data.get("candidates", []):
-                for part in candidate.get("content", {}).get("parts", []):
-                    inline_data = part.get("inlineData") or part.get("inline_data")
-                    if inline_data and "data" in inline_data:
-                        return base64.b64decode(inline_data["data"])
-        except Exception:
-            pass
+    data = call_vertex_express("gemini-2.5-flash-image", payload)
+    for candidate in data.get("candidates", []):
+        for part in candidate.get("content", {}).get("parts", []):
+            inline_data = part.get("inlineData") or part.get("inline_data")
+            if inline_data and "data" in inline_data:
+                return base64.b64decode(inline_data["data"])
     return None
 
 @st.cache_data(ttl=3600, show_spinner=False)
