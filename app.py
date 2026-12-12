@@ -26,15 +26,31 @@ KURAL 2: Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 c�
 - 4. cümlede öğrenciyi düşündüren tek bir kısa devam sorusu sor.
 """
 
+def call_google_api(model_name, payload):
+    """Hem AQ. (Vertex AI Express) hem AIza (AI Studio) anahtarlarını destekler."""
+    endpoints = [
+        f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model_name}:generateContent?key={api_key}",
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+    ]
+    last_res = None
+    for url in endpoints:
+        res = requests.post(url, json=payload, timeout=60)
+        if res.status_code == 200:
+            return res.json()
+        last_res = res
+    last_res.raise_for_status()
+
 def ask_gemini_text(prompt_text):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
-    payload = {"contents": [{"parts": [{"text": prompt_text}]}]}
-    res = requests.post(url, json=payload, timeout=30)
-    res.raise_for_status()
-    return res.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+    payload = {"contents": [{"role": "user", "parts": [{"text": prompt_text}]}]}
+    for model in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
+        try:
+            data = call_google_api(model, payload)
+            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        except Exception as e:
+            last_err = e
+    raise last_err
 
 def get_reference_photo_bytes(place_tr):
-    """Bölgenin gerçek referans fotoğrafını bulur ki Nano Banana o yerin coğrafi şeklini bozmadan dönüştürebilsin."""
     headers = {"User-Agent": "TurkiyeIklimSimulatoru/4.0 (Educational App)"}
     wiki_url = "https://tr.wikipedia.org/w/api.php"
     try:
@@ -61,9 +77,6 @@ def get_reference_photo_bytes(place_tr):
     return None
 
 def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None):
-    """Nano Banana (gemini-2.5-flash-image) ile iklim senaryosu görseli üretir."""
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key={api_key}"
-    
     visual_prompt = ask_gemini_text(
         f"Write a clear, photorealistic English image generation/editing prompt (max 30 words, no text/labels in image) showing the physical geography climate change effect described here: Scenario: {scenario_query} | Effect: {analysis_text}"
     )
@@ -86,39 +99,35 @@ def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None
         })
 
     payload = {
-        "contents": [{"parts": parts}],
-        "generationConfig": {
-            "responseModalities": ["IMAGE"]
-        }
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {"responseModalities": ["IMAGE"]}
     }
 
-    res = requests.post(url, json=payload, timeout=60)
-    res.raise_for_status()
-    data = res.json()
-
-    for candidate in data.get("candidates", []):
-        for part in candidate.get("content", {}).get("parts", []):
-            inline_data = part.get("inlineData") or part.get("inline_data")
-            if inline_data and "data" in inline_data:
-                return base64.b64decode(inline_data["data"])
+    for img_model in ["gemini-2.5-flash-image", "gemini-2.0-flash-exp"]:
+        try:
+            data = call_google_api(img_model, payload)
+            for candidate in data.get("candidates", []):
+                for part in candidate.get("content", {}).get("parts", []):
+                    inline_data = part.get("inlineData") or part.get("inline_data")
+                    if inline_data and "data" in inline_data:
+                        return base64.b64decode(inline_data["data"])
+        except Exception:
+            pass
     return None
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def generate_simulation_cached(clean_query):
-    # 1. Metin Analizi
     analysis_text = ask_gemini_text(f"{SYSTEM_PROMPT}\n\nÖğrenci Senaryosu: {clean_query}")
 
-    # 2. Türkçe Seslendirme
     tts = gTTS(text=analysis_text, lang="tr")
     audio_bytes = io.BytesIO()
     tts.write_to_fp(audio_bytes)
     audio_data = audio_bytes.getvalue()
 
-    # 3. Nano Banana Görsel Simülasyonu
     image_data = None
     if "sadece Türkiye coğrafyasını" not in analysis_text:
         place_tr = ask_gemini_text(
-            f"Bu metindeki Türkiye'ye ait yer adını Türkçe Wikipedia madde başlığı formatında SADECE yer adı olarak yaz (Örn: Sapanca Gölü, Tuz Gölü, Ağrı Dağı, İstanbul). Başka hiçbir kelime yazma: {clean_query}"
+            f"Bu metindeki Türkiye'ye ait yer adını Türkçe Wikipedia madde başlığı formatında SADECE yer adı olarak yaz (Örn: Sapanca Gölü, Tuz Gölü, Ağrı Dağı, İstanbul). Başka hiçbir kelime veya noktalama işareti yazma: {clean_query}"
         )
         ref_bytes = get_reference_photo_bytes(place_tr)
         image_data = generate_nano_banana_image(clean_query, analysis_text, ref_bytes)
