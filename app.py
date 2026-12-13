@@ -1,3 +1,4 @@
+import os
 import io
 import base64
 import requests
@@ -11,18 +12,28 @@ st.set_page_config(
     layout="centered"
 )
 
-TR_MAP_SVG = (
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
-    "viewBox='0 0 1000 450'%3E%3Cpath d='M85,115 L125,95 L165,105 "
-    "L195,90 L235,95 L270,80 L315,75 L360,82 L410,72 L465,68 L525,75 "
-    "L580,82 L635,78 L690,72 L745,78 L800,72 L855,68 L910,75 L945,95 "
-    "L955,130 L940,165 L950,205 L930,245 L895,275 L845,285 L790,295 "
-    "L735,305 L680,315 L625,310 L570,325 L520,345 L485,365 L455,345 "
-    "L420,335 L370,340 L315,345 L260,338 L205,342 L150,335 L105,315 "
-    "L75,280 L65,240 L75,195 L68,155 Z M115,118 L155,112 L175,125 "
-    "L145,135 L110,130 Z' fill='%231B5E20' fill-opacity='0.06' "
-    "stroke='%232E7D32' stroke-width='2.5' stroke-opacity='0.14'/%3E%3C/svg%3E"
-)
+def get_bg_map_css():
+    if os.path.exists("harita.png"):
+        with open("harita.png", "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("utf-8")
+        bg_url = f"data:image/png;base64,{b64}"
+        return f"""
+        .stApp::before {{
+            content: "";
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image: url("{bg_url}");
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: 88% auto;
+            opacity: 0.22;
+            z-index: 0;
+            pointer-events: none;
+        }}
+        """
+    return ""
+
+bg_css = get_bg_map_css()
 
 st.markdown(f"""
     <style>
@@ -32,12 +43,13 @@ st.markdown(f"""
 
     .stApp {{
         background-color: #FFFFFF !important;
-        background-image: url("{TR_MAP_SVG}") !important;
-        background-repeat: no-repeat !important;
-        background-position: center 140px !important;
-        background-size: 92% auto !important;
-        background-attachment: fixed !important;
         color: #1E293B !important;
+    }}
+    {bg_css}
+
+    .block-container {{
+        position: relative;
+        z-index: 1;
     }}
 
     h1, h2, h3, p, label, .stMarkdown {{
@@ -72,7 +84,7 @@ st.markdown(f"""
     }}
 
     .analysis-card {{
-        background-color: rgba(255, 255, 255, 0.92);
+        background-color: rgba(255, 255, 255, 0.90);
         border: 1px solid #E2E8F0;
         padding: 16px 20px;
         border-radius: 10px;
@@ -81,7 +93,7 @@ st.markdown(f"""
         line-height: 1.65;
     }}
     .flora-card {{
-        background-color: rgba(248, 253, 249, 0.95);
+        background-color: rgba(248, 253, 249, 0.92);
         border-left: 5px solid #2E7D32;
         padding: 16px 20px;
         border-radius: 10px;
@@ -144,7 +156,7 @@ def ask_gemini_text(prompt_text):
     raise last_err
 
 def get_reference_photo_bytes(place_tr):
-    headers = {"User-Agent": "TurkiyeIklimSimulatoru/10.0 (Educational App)"}
+    headers = {"User-Agent": "TurkiyeIklimSimulatoru/11.0 (Educational App)"}
     try:
         wiki_url = "https://tr.wikipedia.org/w/api.php"
         params = {
@@ -218,7 +230,7 @@ def generate_nano_banana_image(scenario_query, analysis_text, flora_detail, ref_
     return None
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def generate_simulation_v10(clean_query):
+def generate_simulation_v11(clean_query):
     analysis_text = ask_gemini_text(f"{SYSTEM_PROMPT}\n\nSenaryo: {clean_query}")
     flora_detail = ""
     image_data = None
@@ -267,7 +279,7 @@ if st.button("Simüle Et 🚀", type="primary"):
             try:
                 q = " ".join(user_input.strip().split())
                 analysis_text, flora_detail, audio_data, image_data = (
-                    generate_simulation_v10(q)
+                    generate_simulation_v11(q)
                 )
 
                 st.subheader("Coğrafi Analiz")
