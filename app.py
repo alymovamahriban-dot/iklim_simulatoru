@@ -5,7 +5,7 @@ import streamlit as st
 from PIL import Image
 from gtts import gTTS
 
-st.set_page_config(page_title="Türkiye İklim Simülatörü", page_icon="🌍", layout="centered")
+st.set_page_config(page_title="Türkiye İklim ve Bitki Örtüsü Simülatörü", page_icon="🌿", layout="centered")
 
 st.markdown("""
     <style>
@@ -18,17 +18,17 @@ st.markdown("""
 api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
 
 SYSTEM_PROMPT = """
-Sen Türkiye Yüzyılı Maarif Modeli Coğrafya dersi için tasarlanmış, bilimsel gerçekliğe sıkı sıkıya bağlı bir "Türkiye İklim Simülasyon Asistanı"sın. Karşındaki kişi bir lise öğrencisidir.
+Sen Türkiye Yüzyılı Maarif Modeli Coğrafya dersi için tasarlanmış, bilimsel gerçekliğe sıkı sıkıya bağlı bir "Türkiye İklim ve Bitki Örtüsü Simülasyon Asistanı"sın. Karşındaki kişi bir lise öğrencisidir.
 
-KURAL 1 (KAPSAM): Türkiye sınırları içindeki TÜM yerleşim yerleri (il, ilçe, köy), göller, akarsular, dağlar, ovalar ve kıyılar için analiz yap. SADECE kesin olarak Türkiye dışından bir yer (örneğin Paris, Nil Nehri) yazılırsa "Bu simülatör sadece Türkiye coğrafyasını analiz etmek üzere tasarlanmıştır. Lütfen Türkiye'den bir yer seçin (Örneğin: Sapanca Gölü +3°C)." yaz.
+KURAL 1 (KAPSAM): Türkiye sınırları içindeki TÜM yerleşim yerleri (il, ilçe, köy), göller, akarsular, dağlar, ovalar ve kıyılar için analiz yap. SADECE kesin olarak Türkiye dışından bir yer (örneğin Paris, Nil Nehri) yazılırsa "Bu simülatör sadece Türkiye coğrafyasını analiz etmek üzere tasarlanmıştır. Lütfen Türkiye'den bir yer seçin (Örneğin: Sapanca Gölü +25°C)." yaz.
 
-KURAL 2 (MEVSİM NORMALLERİ VE BİLİMSEL GERÇEKLİK):
-- Önce girilen sıcaklığın o bölgenin iklim tipine (örneğin Sapanca Gölü için Karadeniz/Marmara geçiş iklimi ve gür yeşil orman örtüsü) göre olağan mı yoksa ekstrem (aşırı) mi olduğunu değerlendir.
-- Örneğin Sapanca Gölü için +25°C zaten olağan bir ilkbahar/yaz sıcaklığıdır; bu durumda göl kurumaz, yeşil orman dokusu korunur ve ekosistem dengededir. Ancak +38°C/+40°C aşırı sıcak hava dalgası veya +4°C uzun vadeli küresel ısınma senaryosunda buharlaşma artışı ve kıyı çekilmesi yaşanır.
-- Van Gölü (451 m derinlik) veya akıntılı İstanbul Boğazı gibi büyük su kütlelerinde asla tamamen kuruma veya baştan başa donma gibi gerçek dışı abartılar yapma.
+KURAL 2 (MEVSİM NORMALLERİ, BİTKİ ÖRTÜSÜ VE BİLİMSEL GERÇEKLİK):
+- Girilen sıcaklığın bölgenin iklim tipine ve doğal bitki örtüsüne göre olağan mevsim normali mi yoksa ekstrem bir senaryo mu olduğunu bilimsel olarak değerlendir.
+- Örneğin Sapanca Gölü için +25°C olağan bir yaz sıcaklığıdır; Samanlı Dağları eteklerindeki kayın, gürgen, meşe ve kestane ağaçlarından oluşan gür karışık ormanlar yemyeşildir ve göl dengededir. Ekstrem sıcak (+40°C) veya uzun vadeli ısınmada (+4°C) ise yapraklarda kuruma stresi ve kıyıda ölçülü çekilme görülür.
+- Van Gölü veya İstanbul Boğazı gibi büyük/derin su kütlelerinde asla tamamen kuruma veya baştan başa donma gibi gerçek dışı abartılar yapma.
 
 KURAL 3 (ÜSLUP): Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 cümlelik, akıcı bir belgesel anlatıcısı diliyle tek paragraf yaz:
-- İlk 2 cümlede o sıcaklığın bölgenin gerçek bitki örtüsü ve su kütlesi üzerindeki bilimsel durumunu (olağan normalse dengeli durumunu, ekstremse gerçekçi etkisini) anlat.
+- İlk 2 cümlede o sıcaklığın bölgenin doğal bitki örtüsü (orman, maki, bozkır, alpin çayır) ve su/arazi yapısı üzerindeki bilimsel durumunu anlat.
 - 3. cümlede tarım ve yerel halkın yaşamına etkisini özetle.
 - 4. cümlede öğrenciyi düşündüren tek bir kısa devam sorusu sor.
 """
@@ -52,10 +52,8 @@ def ask_gemini_text(prompt_text):
     raise last_err
 
 def get_reference_photo_bytes(place_tr):
-    """Wikipedia ana görselini veya Wikimedia Commons üzerindeki gerçek doğa fotoğrafını bulur."""
-    headers = {"User-Agent": "TurkiyeIklimSimulatoru/6.0 (Educational App)"}
+    headers = {"User-Agent": "TurkiyeIklimSimulatoru/7.0 (Educational App)"}
     
-    # 1. Türkçe Wikipedia ana görseli
     try:
         wiki_url = "https://tr.wikipedia.org/w/api.php"
         params = {
@@ -79,7 +77,6 @@ def get_reference_photo_bytes(place_tr):
     except Exception:
         pass
 
-    # 2. Ana görsel harita/PNG ise Wikimedia Commons'tan gerçek JPG doğa fotoğrafı çek
     try:
         commons_url = "https://commons.wikimedia.org/w/api.php"
         params = {
@@ -106,15 +103,14 @@ def get_reference_photo_bytes(place_tr):
 
     return None
 
-def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None):
-    # Bölgenin gerçek bitki örtüsünü (orman, bozkır, dağ vb.) ve sıcaklığın olağan olup olmadığını açıkça tarif eder
+def generate_nano_banana_image(scenario_query, analysis_text, flora_info, ref_img_bytes=None):
     visual_prompt = ask_gemini_text(
-        f"""Write a scientifically accurate, realistic English visual description (max 35 words, no text/labels) of this Turkish location under the given scenario.
+        f"""Write a scientifically accurate, realistic English visual description (max 40 words, no text/labels) of this Turkish location emphasizing BOTH its true natural vegetation/flora and the realistic weather/climate state.
         CRITICAL RULES:
-        1. Describe the location's TRUE real-world biome and vegetation (for example, Sapanca Lake is surrounded by lush green forested mountains/Samanlı Mountains, NOT barren steppe; Tuz Gölü is flat white salt steppe).
-        2. If the given temperature is normal seasonal weather (like +25°C in summer/spring for Sapanca), show a normal, healthy, full blue lake with lush green trees and NO drought, NO mist/fog, and NO cracked mud.
-        3. Only show drought/retreat if the scenario explicitly describes extreme heatwaves (+38°C or higher) or multi-degree global warming anomalies.
-        Scenario: {scenario_query} | Scientific Analysis: {analysis_text}"""
+        1. Prominently feature the real local vegetation in the foreground and surrounding slopes based on this flora profile: {flora_info}
+        2. If the temperature is normal seasonal weather (like +25°C for Sapanca), show vibrant, healthy, lush green trees and full water with NO drought, NO mist/fog, and NO cracked mud.
+        3. Only show dried grass, leaf stress, or shoreline retreat if the scenario explicitly describes extreme heatwaves (+38°C or higher) or multi-degree warming anomalies.
+        Scenario: {scenario_query} | Analysis: {analysis_text}"""
     )
 
     parts = []
@@ -127,11 +123,11 @@ def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None
             }
         })
         parts.append({
-            "text": f"Keep the exact real-world geography, mountains, and vegetation of this Turkish location photograph, and adjust only the weather/seasonal appearance to match: {visual_prompt}. Photorealistic documentary photograph, no exaggeration, no text."
+            "text": f"Keep the exact real-world geography and terrain of this Turkish location photograph, and clearly showcase its authentic local vegetation and seasonal appearance: {visual_prompt}. Wide-angle photorealistic documentary nature photograph, no exaggeration, no text."
         })
     else:
         parts.append({
-            "text": f"Photorealistic documentary photograph of the real Turkish location showing: {visual_prompt}. Accurate local vegetation and terrain, natural daylight, no exaggeration, no text."
+            "text": f"Wide-angle photorealistic documentary nature photograph in Turkey clearly showing both the landscape and the authentic local flora in the foreground: {visual_prompt}. Natural daylight, scientifically accurate, no exaggeration, no text."
         })
 
     payload = {
@@ -158,28 +154,38 @@ def generate_nano_banana_image(scenario_query, analysis_text, ref_img_bytes=None
     return None
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def generate_simulation_cached(clean_query):
+def generate_simulation_v7(clean_query):
     analysis_text = ask_gemini_text(f"{SYSTEM_PROMPT}\n\nÖğrenci Senaryosu: {clean_query}")
+
+    flora_info = ""
+    image_data = None
+
+    if "sadece Türkiye coğrafyasını" not in analysis_text:
+        # 1. Bölgenin baskın bitki örtüsünü ve karakteristik türlerini çıkarır
+        flora_info = ask_gemini_text(
+            f"""Bu sorgudaki Türkiye'ye ait bölgenin doğal bitki örtüsü formasyonunu ve karakteristik bitki/ağaç türlerini 1 kısa cümleyle yaz.
+            Örnek format: 'Karadeniz-Marmara geçiş iklimi nemli karışık yapraklı ormanları (kayın, gürgen, meşe, kestane ve orman altı eğrelti otları).'
+            Sorgu: {clean_query}"""
+        )
+
+        # 2. Referans fotoğraf ve bitki örtüsü odaklı görsel simülasyonu
+        place_tr = ask_gemini_text(
+            f"Bu metindeki Türkiye'ye ait yer adını Türkçe Wikipedia madde başlığı formatında SADECE yer adı olarak yaz (Örn: Sapanca Gölü, Tuz Gölü, Van Gölü, Ağrı Dağı, Antalya). Başka hiçbir kelime veya noktalama işareti yazma: {clean_query}"
+        )
+        ref_bytes = get_reference_photo_bytes(place_tr)
+        image_data = generate_nano_banana_image(clean_query, analysis_text, flora_info, ref_bytes)
 
     tts = gTTS(text=analysis_text, lang="tr")
     audio_bytes = io.BytesIO()
     tts.write_to_fp(audio_bytes)
     audio_data = audio_bytes.getvalue()
 
-    image_data = None
-    if "sadece Türkiye coğrafyasını" not in analysis_text:
-        place_tr = ask_gemini_text(
-            f"Bu metindeki Türkiye'ye ait yer adını Türkçe Wikipedia madde başlığı formatında SADECE yer adı olarak yaz (Örn: Sapanca Gölü, Tuz Gölü, Van Gölü, Ağrı Dağı, İstanbul). Başka hiçbir kelime veya noktalama işareti yazma: {clean_query}"
-        )
-        ref_bytes = get_reference_photo_bytes(place_tr)
-        image_data = generate_nano_banana_image(clean_query, analysis_text, ref_bytes)
+    return analysis_text, flora_info, audio_data, image_data
 
-    return analysis_text, audio_data, image_data
+st.title("🌿 Türkiye İklim ve Bitki Örtüsü Simülatörü")
+st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senaryosu yazın *(Örn: Sapanca Gölü +25°C, Antalya +38°C veya Konya Ovası +3°C)*")
 
-st.title("🌍 Türkiye İklim ve Paleocoğrafya Simülatörü")
-st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senaryosu yazın *(Örn: Sapanca Gölü +25°C veya Sapanca Gölü +40°C)*")
-
-user_input = st.text_input("Senaryo Girişi:", placeholder="Örn: Sapanca Gölü +25°C veya Tuz Gölü +4°C ısınma")
+user_input = st.text_input("Senaryo Girişi:", placeholder="Örn: Sapanca Gölü +25°C veya Kaz Dağları -5°C")
 
 if st.button("Simüle Et 🚀", type="primary"):
     if not api_key:
@@ -187,18 +193,22 @@ if st.button("Simüle Et 🚀", type="primary"):
     elif not user_input.strip():
         st.warning("Lütfen Türkiye'den bir bölge ve sıcaklık değişimi girin.")
     else:
-        with st.spinner("Bilimsel iklim verileri, sesli anlatım ve gerçekçi arazi görüntüsü hazırlanıyor..."):
+        with st.spinner("İklim verileri, bölgenin bitki örtüsü ve simülasyon görüntüsü hazırlanıyor..."):
             try:
                 normalized_input = " ".join(user_input.strip().split())
-                analysis_text, audio_data, image_data = generate_simulation_cached(normalized_input)
+                analysis_text, flora_info, audio_data, image_data = generate_simulation_v7(normalized_input)
 
                 st.subheader("Coğrafi Analiz")
                 st.write(analysis_text)
+
+                if flora_info:
+                    st.success(f"🌱 **Bölgenin Doğal Bitki Örtüsü:** {flora_info}")
+
                 st.audio(audio_data, format="audio/mp3")
 
                 if image_data:
                     image = Image.open(io.BytesIO(image_data))
-                    st.image(image, caption=f"{normalized_input} - İklim Simülasyon Görünümü", use_container_width=True)
+                    st.image(image, caption=f"{normalized_input} - İklim ve Bitki Örtüsü Görünümü", use_container_width=True)
 
             except Exception as e:
                 st.error(f"Hata Detayı: {e}")
