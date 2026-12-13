@@ -7,11 +7,69 @@ from gtts import gTTS
 
 st.set_page_config(page_title="Türkiye İklim ve Bitki Örtüsü Simülatörü", page_icon="🌿", layout="centered")
 
+# Siyah arka planı tamamen kaldıran, açık/ferah tema ve beyaz arama kutusu CSS'i
 st.markdown("""
     <style>
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
     header {visibility: hidden;}
+
+    .stApp {
+        background-color: #F4F7F5 !important;
+        color: #1E293B !important;
+    }
+
+    h1, h2, h3, p, label, .stMarkdown {
+        color: #1E293B !important;
+    }
+
+    /* Arama kutusu (Text Input) beyaz arka plan ve net kenarlık */
+    div[data-baseweb="input"] {
+        background-color: #FFFFFF !important;
+        border: 2px solid #2E7D32 !important;
+        border-radius: 10px !important;
+    }
+    div[data-baseweb="input"] input {
+        background-color: #FFFFFF !important;
+        color: #111827 !important;
+        -webkit-text-fill-color: #111827 !important;
+    }
+    div[data-baseweb="input"] input::placeholder {
+        color: #6B7280 !important;
+        -webkit-text-fill-color: #6B7280 !important;
+    }
+
+    /* Simüle Et butonu */
+    div.stButton > button {
+        background-color: #2E7D32 !important;
+        color: #FFFFFF !important;
+        border: none !important;
+        border-radius: 10px !important;
+        padding: 0.5rem 1.5rem !important;
+        font-weight: 600 !important;
+    }
+    div.stButton > button:hover {
+        background-color: #1B5E20 !important;
+    }
+
+    /* Bitki örtüsü özel bilgi kartı */
+    .flora-card {
+        background-color: #FFFFFF;
+        border-left: 5px solid #2E7D32;
+        padding: 16px 20px;
+        border-radius: 10px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        margin-top: 14px;
+        margin-bottom: 18px;
+        color: #1E293B;
+        line-height: 1.6;
+    }
+    .flora-title {
+        font-weight: 700;
+        color: #1B5E20;
+        font-size: 1.05rem;
+        margin-bottom: 6px;
+    }
     </style>
     """, unsafe_allow_html=True)
 
@@ -28,7 +86,7 @@ KURAL 2 (MEVSİM NORMALLERİ, BİTKİ ÖRTÜSÜ VE BİLİMSEL GERÇEKLİK):
 - Van Gölü veya İstanbul Boğazı gibi büyük/derin su kütlelerinde asla tamamen kuruma veya baştan başa donma gibi gerçek dışı abartılar yapma.
 
 KURAL 3 (ÜSLUP): Madde işareti, başlık veya parantez KULLANMA. Cevabını toplam 4 cümlelik, akıcı bir belgesel anlatıcısı diliyle tek paragraf yaz:
-- İlk 2 cümlede o sıcaklığın bölgenin doğal bitki örtüsü (orman, maki, bozkır, alpin çayır) ve su/arazi yapısı üzerindeki bilimsel durumunu anlat.
+- İlk 2 cümlede o sıcaklığın bölgenin doğal bitki örtüsü ve su/arazi yapısı üzerindeki bilimsel durumunu anlat.
 - 3. cümlede tarım ve yerel halkın yaşamına etkisini özetle.
 - 4. cümlede öğrenciyi düşündüren tek bir kısa devam sorusu sor.
 """
@@ -52,8 +110,7 @@ def ask_gemini_text(prompt_text):
     raise last_err
 
 def get_reference_photo_bytes(place_tr):
-    headers = {"User-Agent": "TurkiyeIklimSimulatoru/7.0 (Educational App)"}
-    
+    headers = {"User-Agent": "TurkiyeIklimSimulatoru/8.0 (Educational App)"}
     try:
         wiki_url = "https://tr.wikipedia.org/w/api.php"
         params = {
@@ -103,11 +160,11 @@ def get_reference_photo_bytes(place_tr):
 
     return None
 
-def generate_nano_banana_image(scenario_query, analysis_text, flora_info, ref_img_bytes=None):
+def generate_nano_banana_image(scenario_query, analysis_text, flora_detail, ref_img_bytes=None):
     visual_prompt = ask_gemini_text(
         f"""Write a scientifically accurate, realistic English visual description (max 40 words, no text/labels) of this Turkish location emphasizing BOTH its true natural vegetation/flora and the realistic weather/climate state.
         CRITICAL RULES:
-        1. Prominently feature the real local vegetation in the foreground and surrounding slopes based on this flora profile: {flora_info}
+        1. Prominently feature the real local vegetation in the foreground and surrounding slopes based on this flora profile: {flora_detail}
         2. If the temperature is normal seasonal weather (like +25°C for Sapanca), show vibrant, healthy, lush green trees and full water with NO drought, NO mist/fog, and NO cracked mud.
         3. Only show dried grass, leaf stress, or shoreline retreat if the scenario explicitly describes extreme heatwaves (+38°C or higher) or multi-degree warming anomalies.
         Scenario: {scenario_query} | Analysis: {analysis_text}"""
@@ -154,33 +211,35 @@ def generate_nano_banana_image(scenario_query, analysis_text, flora_info, ref_im
     return None
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def generate_simulation_v7(clean_query):
+def generate_simulation_v8(clean_query):
     analysis_text = ask_gemini_text(f"{SYSTEM_PROMPT}\n\nÖğrenci Senaryosu: {clean_query}")
 
-    flora_info = ""
+    flora_detail = ""
     image_data = None
 
     if "sadece Türkiye coğrafyasını" not in analysis_text:
-        # 1. Bölgenin baskın bitki örtüsünü ve karakteristik türlerini çıkarır
-        flora_info = ask_gemini_text(
-            f"""Bu sorgudaki Türkiye'ye ait bölgenin doğal bitki örtüsü formasyonunu ve karakteristik bitki/ağaç türlerini 1 kısa cümleyle yaz.
-            Örnek format: 'Karadeniz-Marmara geçiş iklimi nemli karışık yapraklı ormanları (kayın, gürgen, meşe, kestane ve orman altı eğrelti otları).'
+        # Bölgenin bitki örtüsü hakkında detaylı ve öğretici paragraf üretir
+        flora_detail = ask_gemini_text(
+            f"""Lise Coğrafya dersi öğrencisi için bu sorgudaki Türkiye'ye ait bölgenin doğal bitki örtüsünü anlatan 3-4 cümlelik akıcı, öğretici bir açıklama yaz (madde işareti veya başlık kullanma).
+            Şunları mutlaka belirt:
+            1. Bölgenin hakim bitki formasyonu (orman, maki, bozkır, çayır vb.) ve yükseltiye/iklime bağlı dağılışı.
+            2. Bölgede yetişen karakteristik ağaç ve bitki türleri (örneğin kayın, gürgen, kızılçam, zeytin, geven, üzerlik vb.).
+            3. Girilen sıcaklık senaryosunda bu bitki türlerinin nasıl tepki verdiği (yeşilliğini koruma, yaprak dökme, kuruma stresi veya don dayanımı).
             Sorgu: {clean_query}"""
         )
 
-        # 2. Referans fotoğraf ve bitki örtüsü odaklı görsel simülasyonu
         place_tr = ask_gemini_text(
             f"Bu metindeki Türkiye'ye ait yer adını Türkçe Wikipedia madde başlığı formatında SADECE yer adı olarak yaz (Örn: Sapanca Gölü, Tuz Gölü, Van Gölü, Ağrı Dağı, Antalya). Başka hiçbir kelime veya noktalama işareti yazma: {clean_query}"
         )
         ref_bytes = get_reference_photo_bytes(place_tr)
-        image_data = generate_nano_banana_image(clean_query, analysis_text, flora_info, ref_bytes)
+        image_data = generate_nano_banana_image(clean_query, analysis_text, flora_detail, ref_bytes)
 
     tts = gTTS(text=analysis_text, lang="tr")
     audio_bytes = io.BytesIO()
     tts.write_to_fp(audio_bytes)
     audio_data = audio_bytes.getvalue()
 
-    return analysis_text, flora_info, audio_data, image_data
+    return analysis_text, flora_detail, audio_data, image_data
 
 st.title("🌿 Türkiye İklim ve Bitki Örtüsü Simülatörü")
 st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senaryosu yazın *(Örn: Sapanca Gölü +25°C, Antalya +38°C veya Konya Ovası +3°C)*")
@@ -196,13 +255,18 @@ if st.button("Simüle Et 🚀", type="primary"):
         with st.spinner("İklim verileri, bölgenin bitki örtüsü ve simülasyon görüntüsü hazırlanıyor..."):
             try:
                 normalized_input = " ".join(user_input.strip().split())
-                analysis_text, flora_info, audio_data, image_data = generate_simulation_v7(normalized_input)
+                analysis_text, flora_detail, audio_data, image_data = generate_simulation_v8(normalized_input)
 
                 st.subheader("Coğrafi Analiz")
                 st.write(analysis_text)
 
-                if flora_info:
-                    st.success(f"🌱 **Bölgenin Doğal Bitki Örtüsü:** {flora_info}")
+                if flora_detail:
+                    st.markdown(f"""
+                    <div class="flora-card">
+                        <div class="flora-title">🌱 Bölgenin Doğal Bitki Örtüsü (Flora)</div>
+                        <div>{flora_detail}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
 
                 st.audio(audio_data, format="audio/mp3")
 
