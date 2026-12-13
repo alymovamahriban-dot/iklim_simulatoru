@@ -119,11 +119,10 @@ SYSTEM_PROMPT = (
     "KURAL 1: Sadece Türkiye sınırları içindeki yerler (il, ilçe, göl, dağ, ova) "
     "için analiz yap. Türkiye dışı yer yazılırsa sadece 'Bu simülatör sadece "
     "Türkiye coğrafyasını analiz etmek üzere tasarlanmıştır.' yaz. "
-    "KURAL 2: Girilen sıcaklığın mevsim normali mi yoksa ekstrem mi olduğunu "
-    "bilimsel değerlendir. Sapanca Gölü için +25°C olağan yaz sıcaklığıdır, "
-    "ormanlar yemyeşildir; sadece +38°C üstünde kuruma stresi olur. Van Gölü "
-    "veya Boğaz gibi büyük su kütlelerinde asla tamamen kuruma veya donma "
-    "gibi abartılar yapma. "
+    "KURAL 2: Girilen sıcaklığın meteorolojik gerçekliğine sadık kal. Örneğin "
+    "-12°C soğuk bir kış günüdür: kar ve kırağı oluşur ancak derin göller veya "
+    "akıntılı boğazlar buzla kaplanmaz. +25°C/+30°C normal yaz günüdür: su "
+    "çekilmez ve ormanlar yeşil kalır. Asla kıyamet veya aşırı abartı yapma. "
     "KURAL 3: Madde işareti veya başlık kullanma. Toplam 4 cümlelik tek paragraf "
     "yaz: İlk 2 cümlede bitki örtüsü ve arazi durumunu, 3. cümlede tarım ve "
     "halka etkisini, 4. cümlede öğrenciye tek bir kısa devam sorusu sor."
@@ -156,7 +155,7 @@ def ask_gemini_text(prompt_text):
     raise last_err
 
 def get_reference_photo_bytes(place_tr):
-    headers = {"User-Agent": "TurkiyeIklimSimulatoru/11.0 (Educational App)"}
+    headers = {"User-Agent": "TurkiyeIklimSimulatoru/12.0 (Educational App)"}
     try:
         wiki_url = "https://tr.wikipedia.org/w/api.php"
         params = {
@@ -181,13 +180,19 @@ def get_reference_photo_bytes(place_tr):
         pass
     return None
 
-def generate_nano_banana_image(scenario_query, analysis_text, flora_detail, ref_bytes):
+def generate_nano_banana_image(scenario_query, flora_detail, ref_bytes):
     prompt_req = (
-        f"Write a scientifically realistic English visual description (max 35 words, "
-        f"no text) of this Turkish location emphasizing its true local flora: "
-        f"{flora_detail}. If temperature is normal seasonal weather (like +25C "
-        f"for Sapanca), show lush green trees and full water with NO drought or "
-        f"cracked mud. Scenario: {scenario_query} | Analysis: {analysis_text}"
+        f"Convert this Turkish geography scenario into a STRICTLY REALISTIC, "
+        f"NON-EXAGGERATED documentary photograph description (max 35 words, no text). "
+        f"MANDATORY METEOROLOGICAL RULES:\n"
+        f"- Between -15C and -1C: Crisp winter day, light-to-moderate snow dusting on "
+        f"ground/trees, open UNFROZEN liquid water, NO blizzard, NO frozen sea/lake.\n"
+        f"- Between 0C and +15C: Mild cool day, NO snow, NO ice.\n"
+        f"- Between +16C and +34C: Normal pleasant summer/spring day, full water level, "
+        f"healthy green vegetation, NO drought, NO cracked mud.\n"
+        f"- Above +35C: Hot sunny day, slightly dry grass, minor shoreline retreat only.\n"
+        f"Local flora to show: {flora_detail}\n"
+        f"Scenario: {scenario_query}"
     )
     visual_prompt = ask_gemini_text(prompt_req)
 
@@ -196,14 +201,16 @@ def generate_nano_banana_image(scenario_query, analysis_text, flora_detail, ref_
         b64_img = base64.b64encode(ref_bytes).decode("utf-8")
         parts.append({"inlineData": {"mimeType": "image/jpeg", "data": b64_img}})
         edit_txt = (
-            f"Keep the exact geography of this Turkish location photo and show "
-            f"its authentic local vegetation: {visual_prompt}. Photorealistic, no text."
+            f"Keep the exact real terrain and water body of this photo intact. "
+            f"Apply ONLY a subtle, realistic everyday weather adjustment: "
+            f"{visual_prompt}. Real documentary camera photo, no dramatic effects."
         )
         parts.append({"text": edit_txt})
     else:
         gen_txt = (
-            f"Wide-angle photorealistic nature photo in Turkey showing the landscape "
-            f"and authentic local flora: {visual_prompt}. Daylight, no text."
+            f"Realistic everyday documentary landscape photo in Turkey showing "
+            f"authentic local vegetation: {visual_prompt}. Natural camera look, "
+            f"subtle weather, no dramatic or apocalyptic effects, no text."
         )
         parts.append({"text": gen_txt})
 
@@ -230,7 +237,7 @@ def generate_nano_banana_image(scenario_query, analysis_text, flora_detail, ref_
     return None
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def generate_simulation_v11(clean_query):
+def generate_simulation_v12(clean_query):
     analysis_text = ask_gemini_text(f"{SYSTEM_PROMPT}\n\nSenaryo: {clean_query}")
     flora_detail = ""
     image_data = None
@@ -253,7 +260,7 @@ def generate_simulation_v11(clean_query):
         place_tr = ask_gemini_text(place_req)
         ref_bytes = get_reference_photo_bytes(place_tr)
         image_data = generate_nano_banana_image(
-            clean_query, analysis_text, flora_detail, ref_bytes
+            clean_query, flora_detail, ref_bytes
         )
 
     tts = gTTS(text=analysis_text, lang="tr")
@@ -266,7 +273,7 @@ st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senar
 
 user_input = st.text_input(
     "Senaryo Girişi:",
-    placeholder="Örn: Sapanca Gölü +25°C veya Antalya +38°C"
+    placeholder="Örn: Sapanca Gölü -12°C veya Antalya +35°C"
 )
 
 if st.button("Simüle Et 🚀", type="primary"):
@@ -279,7 +286,7 @@ if st.button("Simüle Et 🚀", type="primary"):
             try:
                 q = " ".join(user_input.strip().split())
                 analysis_text, flora_detail, audio_data, image_data = (
-                    generate_simulation_v11(q)
+                    generate_simulation_v12(q)
                 )
 
                 st.subheader("Coğrafi Analiz")
