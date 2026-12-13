@@ -7,7 +7,7 @@ from gtts import gTTS
 
 st.set_page_config(page_title="Türkiye İklim ve Bitki Örtüsü Simülatörü", page_icon="🌿", layout="centered")
 
-# Siyah arka planı tamamen kaldıran, açık/ferah tema ve beyaz arama kutusu CSS'i
+# Bembeyaz arka plan üzerinde zarif Türkiye haritası filigranı + beyaz arama kutusu CSS'i
 st.markdown("""
     <style>
     #MainMenu {visibility: hidden;}
@@ -15,7 +15,12 @@ st.markdown("""
     header {visibility: hidden;}
 
     .stApp {
-        background-color: #F4F7F5 !important;
+        background-color: #FFFFFF !important;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 450'%3E%3Cpath d='M85,115 L125,95 L165,105 L195,90 L235,95 L270,80 L315,75 L360,82 L410,72 L465,68 L525,75 L580,82 L635,78 L690,72 L745,78 L800,72 L855,68 L910,75 L945,95 L955,130 L940,165 L950,205 L930,245 L895,275 L845,285 L790,295 L735,305 L680,315 L625,310 L570,325 L520,345 L485,365 L455,345 L420,335 L370,340 L315,345 L260,338 L205,342 L150,335 L105,315 L75,280 L65,240 L75,195 L68,155 Z M115,118 L155,112 L175,125 L145,135 L110,130 Z' fill='%231B5E20' fill-opacity='0.06' stroke='%232E7D32' stroke-width='2.5' stroke-opacity='0.14'/%3E%3Ccircle cx='280' cy='185' r='3' fill='%232E7D32' fill-opacity='0.18'/%3E%3Ccircle cx='160' cy='115' r='3' fill='%232E7D32' fill-opacity='0.18'/%3E%3Ccircle cx='860' cy='210' r='4' fill='%232E7D32' fill-opacity='0.18'/%3E%3Ccircle cx='340' cy='225' r='4' fill='%232E7D32' fill-opacity='0.18'/%3E%3C/svg%3E") !important;
+        background-repeat: no-repeat !important;
+        background-position: center 140px !important;
+        background-size: 92% auto !important;
+        background-attachment: fixed !important;
         color: #1E293B !important;
     }
 
@@ -23,11 +28,12 @@ st.markdown("""
         color: #1E293B !important;
     }
 
-    /* Arama kutusu (Text Input) beyaz arka plan ve net kenarlık */
+    /* Arama kutusu (Text Input) bembeyaz arka plan ve yeşil kenarlık */
     div[data-baseweb="input"] {
         background-color: #FFFFFF !important;
         border: 2px solid #2E7D32 !important;
         border-radius: 10px !important;
+        box-shadow: 0 2px 6px rgba(46, 125, 50, 0.08) !important;
     }
     div[data-baseweb="input"] input {
         background-color: #FFFFFF !important;
@@ -47,22 +53,33 @@ st.markdown("""
         border-radius: 10px !important;
         padding: 0.5rem 1.5rem !important;
         font-weight: 600 !important;
+        box-shadow: 0 2px 6px rgba(46, 125, 50, 0.2) !important;
     }
     div.stButton > button:hover {
         background-color: #1B5E20 !important;
     }
 
-    /* Bitki örtüsü özel bilgi kartı */
+    /* Coğrafi Analiz ve Bitki Örtüsü kartları */
+    .analysis-card {
+        background-color: rgba(255, 255, 255, 0.92);
+        border: 1px solid #E2E8F0;
+        padding: 16px 20px;
+        border-radius: 10px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        margin-bottom: 14px;
+        color: #1E293B;
+        line-height: 1.65;
+    }
     .flora-card {
-        background-color: #FFFFFF;
+        background-color: rgba(248, 253, 249, 0.95);
         border-left: 5px solid #2E7D32;
         padding: 16px 20px;
         border-radius: 10px;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-        margin-top: 14px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        margin-top: 10px;
         margin-bottom: 18px;
         color: #1E293B;
-        line-height: 1.6;
+        line-height: 1.65;
     }
     .flora-title {
         font-weight: 700;
@@ -110,7 +127,7 @@ def ask_gemini_text(prompt_text):
     raise last_err
 
 def get_reference_photo_bytes(place_tr):
-    headers = {"User-Agent": "TurkiyeIklimSimulatoru/8.0 (Educational App)"}
+    headers = {"User-Agent": "TurkiyeIklimSimulatoru/9.0 (Educational App)"}
     try:
         wiki_url = "https://tr.wikipedia.org/w/api.php"
         params = {
@@ -211,14 +228,13 @@ def generate_nano_banana_image(scenario_query, analysis_text, flora_detail, ref_
     return None
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def generate_simulation_v8(clean_query):
+def generate_simulation_v9(clean_query):
     analysis_text = ask_gemini_text(f"{SYSTEM_PROMPT}\n\nÖğrenci Senaryosu: {clean_query}")
 
     flora_detail = ""
     image_data = None
 
     if "sadece Türkiye coğrafyasını" not in analysis_text:
-        # Bölgenin bitki örtüsü hakkında detaylı ve öğretici paragraf üretir
         flora_detail = ask_gemini_text(
             f"""Lise Coğrafya dersi öğrencisi için bu sorgudaki Türkiye'ye ait bölgenin doğal bitki örtüsünü anlatan 3-4 cümlelik akıcı, öğretici bir açıklama yaz (madde işareti veya başlık kullanma).
             Şunları mutlaka belirt:
@@ -232,47 +248,4 @@ def generate_simulation_v8(clean_query):
             f"Bu metindeki Türkiye'ye ait yer adını Türkçe Wikipedia madde başlığı formatında SADECE yer adı olarak yaz (Örn: Sapanca Gölü, Tuz Gölü, Van Gölü, Ağrı Dağı, Antalya). Başka hiçbir kelime veya noktalama işareti yazma: {clean_query}"
         )
         ref_bytes = get_reference_photo_bytes(place_tr)
-        image_data = generate_nano_banana_image(clean_query, analysis_text, flora_detail, ref_bytes)
-
-    tts = gTTS(text=analysis_text, lang="tr")
-    audio_bytes = io.BytesIO()
-    tts.write_to_fp(audio_bytes)
-    audio_data = audio_bytes.getvalue()
-
-    return analysis_text, flora_detail, audio_data, image_data
-
-st.title("🌿 Türkiye İklim ve Bitki Örtüsü Simülatörü")
-st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senaryosu yazın *(Örn: Sapanca Gölü +25°C, Antalya +38°C veya Konya Ovası +3°C)*")
-
-user_input = st.text_input("Senaryo Girişi:", placeholder="Örn: Sapanca Gölü +25°C veya Kaz Dağları -5°C")
-
-if st.button("Simüle Et 🚀", type="primary"):
-    if not api_key:
-        st.error("GEMINI_API_KEY bulunamadı. Streamlit Settings -> Secrets kısmını kontrol edin.")
-    elif not user_input.strip():
-        st.warning("Lütfen Türkiye'den bir bölge ve sıcaklık değişimi girin.")
-    else:
-        with st.spinner("İklim verileri, bölgenin bitki örtüsü ve simülasyon görüntüsü hazırlanıyor..."):
-            try:
-                normalized_input = " ".join(user_input.strip().split())
-                analysis_text, flora_detail, audio_data, image_data = generate_simulation_v8(normalized_input)
-
-                st.subheader("Coğrafi Analiz")
-                st.write(analysis_text)
-
-                if flora_detail:
-                    st.markdown(f"""
-                    <div class="flora-card">
-                        <div class="flora-title">🌱 Bölgenin Doğal Bitki Örtüsü (Flora)</div>
-                        <div>{flora_detail}</div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-                st.audio(audio_data, format="audio/mp3")
-
-                if image_data:
-                    image = Image.open(io.BytesIO(image_data))
-                    st.image(image, caption=f"{normalized_input} - İklim ve Bitki Örtüsü Görünümü", use_container_width=True)
-
-            except Exception as e:
-                st.error(f"Hata Detayı: {e}")
+        image_data = generate_nano_banana_image(clean_query, analysis_text, flora
