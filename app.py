@@ -7,7 +7,7 @@ from PIL import Image
 from gtts import gTTS
 
 st.set_page_config(
-    page_title="Türkiye İklim ve Bitki Örtüsü Simülatörü",
+    page_title="Türkiye İklim Simülatörü",
     page_icon="🌿",
     layout="centered"
 )
@@ -92,22 +92,6 @@ st.markdown(f"""
         color: #1E293B;
         line-height: 1.65;
     }}
-    .flora-card {{
-        background-color: rgba(248, 253, 249, 0.92);
-        border-left: 5px solid #2E7D32;
-        padding: 16px 20px;
-        border-radius: 10px;
-        margin-top: 10px;
-        margin-bottom: 18px;
-        color: #1E293B;
-        line-height: 1.65;
-    }}
-    .flora-title {{
-        font-weight: 700;
-        color: #1B5E20;
-        font-size: 1.05rem;
-        margin-bottom: 6px;
-    }}
     </style>
     """, unsafe_allow_html=True)
 
@@ -115,7 +99,7 @@ api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
 
 SYSTEM_PROMPT = (
     "Sen Türkiye Yüzyılı Maarif Modeli Coğrafya dersi için tasarlanmış, "
-    "bilimsel gerçekliğe bağlı bir Türkiye İklim ve Bitki Örtüsü Simülatörüsün. "
+    "bilimsel gerçekliğe bağlı bir Türkiye İklim Simülatörüsün. "
     "KURAL 1: Sadece Türkiye sınırları içindeki yerler (il, ilçe, göl, dağ, ova) "
     "için analiz yap. Türkiye dışı yer yazılırsa sadece 'Bu simülatör sadece "
     "Türkiye coğrafyasını analiz etmek üzere tasarlanmıştır.' yaz. "
@@ -124,8 +108,8 @@ SYSTEM_PROMPT = (
     "akıntılı boğazlar buzla kaplanmaz. +25°C/+30°C normal yaz günüdür: su "
     "çekilmez ve ormanlar yeşil kalır. Asla kıyamet veya aşırı abartı yapma. "
     "KURAL 3: Madde işareti veya başlık kullanma. Toplam 4 cümlelik tek paragraf "
-    "yaz: İlk 2 cümlede bitki örtüsü ve arazi durumunu, 3. cümlede tarım ve "
-    "halka etkisini, 4. cümlede öğrenciye tek bir kısa devam sorusu sor."
+    "yaz: İlk 2 cümlede arazi ve iklim durumunu, 3. cümlede tarım ve halka "
+    "etkisini, 4. cümlede öğrenciye tek bir kısa devam sorusu sor."
 )
 
 def call_ai_studio(model_name, payload):
@@ -155,7 +139,7 @@ def ask_gemini_text(prompt_text):
     raise last_err
 
 def get_reference_photo_bytes(place_tr):
-    headers = {"User-Agent": "TurkiyeIklimSimulatoru/12.0 (Educational App)"}
+    headers = {"User-Agent": "TurkiyeIklimSimulatoru/13.0 (Educational App)"}
     try:
         wiki_url = "https://tr.wikipedia.org/w/api.php"
         params = {
@@ -180,7 +164,7 @@ def get_reference_photo_bytes(place_tr):
         pass
     return None
 
-def generate_nano_banana_image(scenario_query, flora_detail, ref_bytes):
+def generate_nano_banana_image(scenario_query, ref_bytes):
     prompt_req = (
         f"Convert this Turkish geography scenario into a STRICTLY REALISTIC, "
         f"NON-EXAGGERATED documentary photograph description (max 35 words, no text). "
@@ -189,9 +173,8 @@ def generate_nano_banana_image(scenario_query, flora_detail, ref_bytes):
         f"ground/trees, open UNFROZEN liquid water, NO blizzard, NO frozen sea/lake.\n"
         f"- Between 0C and +15C: Mild cool day, NO snow, NO ice.\n"
         f"- Between +16C and +34C: Normal pleasant summer/spring day, full water level, "
-        f"healthy green vegetation, NO drought, NO cracked mud.\n"
+        f"healthy green landscape, NO drought, NO cracked mud.\n"
         f"- Above +35C: Hot sunny day, slightly dry grass, minor shoreline retreat only.\n"
-        f"Local flora to show: {flora_detail}\n"
         f"Scenario: {scenario_query}"
     )
     visual_prompt = ask_gemini_text(prompt_req)
@@ -208,109 +191,11 @@ def generate_nano_banana_image(scenario_query, flora_detail, ref_bytes):
         parts.append({"text": edit_txt})
     else:
         gen_txt = (
-            f"Realistic everyday documentary landscape photo in Turkey showing "
-            f"authentic local vegetation: {visual_prompt}. Natural camera look, "
-            f"subtle weather, no dramatic or apocalyptic effects, no text."
+            f"Realistic everyday documentary landscape photo in Turkey: "
+            f"{visual_prompt}. Natural camera look, subtle weather, "
+            f"no dramatic or apocalyptic effects, no text."
         )
         parts.append({"text": gen_txt})
 
     payload = {
-        "contents": [{"parts": parts}],
-        "generationConfig": {"responseModalities": ["IMAGE"]}
-    }
-
-    img_models = [
-        "gemini-2.5-flash-image",
-        "gemini-3-pro-image-preview",
-        "gemini-3.5-flash-image"
-    ]
-    for img_model in img_models:
-        try:
-            data = call_ai_studio(img_model, payload)
-            for candidate in data.get("candidates", []):
-                for part in candidate.get("content", {}).get("parts", []):
-                    inline = part.get("inlineData") or part.get("inline_data")
-                    if inline and "data" in inline:
-                        return base64.b64decode(inline["data"])
-        except Exception:
-            pass
-    return None
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def generate_simulation_v12(clean_query):
-    analysis_text = ask_gemini_text(f"{SYSTEM_PROMPT}\n\nSenaryo: {clean_query}")
-    flora_detail = ""
-    image_data = None
-
-    if "sadece Türkiye coğrafyasını" not in analysis_text:
-        flora_req = (
-            f"Lise Coğrafya öğrencisi için bu Türkiye bölgesinin doğal bitki "
-            f"örtüsünü 3-4 cümleyle anlat (başlık veya madde işareti yok): "
-            f"1) Hakim bitki formasyonu (orman, maki, bozkır vb.), "
-            f"2) Karakteristik ağaç/bitki türleri, "
-            f"3) Bu sıcaklıkta bitkilerin durumu. Sorgu: {clean_query}"
-        )
-        flora_detail = ask_gemini_text(flora_req)
-
-        place_req = (
-            f"Bu metindeki Türkiye yer adını Türkçe Wikipedia başlığı olarak "
-            f"SADECE yer adı şeklinde yaz (Örn: Sapanca Gölü, Tuz Gölü, "
-            f"Van Gölü, Antalya): {clean_query}"
-        )
-        place_tr = ask_gemini_text(place_req)
-        ref_bytes = get_reference_photo_bytes(place_tr)
-        image_data = generate_nano_banana_image(
-            clean_query, flora_detail, ref_bytes
-        )
-
-    tts = gTTS(text=analysis_text, lang="tr")
-    audio_bytes = io.BytesIO()
-    tts.write_to_fp(audio_bytes)
-    return analysis_text, flora_detail, audio_bytes.getvalue(), image_data
-
-st.title("🌿 Türkiye İklim ve Bitki Örtüsü Simülatörü")
-st.write("Türkiye'den bir göl, dağ, ova veya şehir adı ile sıcaklık senaryosu yazın")
-
-user_input = st.text_input(
-    "Senaryo Girişi:",
-    placeholder="Örn: Sapanca Gölü -12°C veya Antalya +35°C"
-)
-
-if st.button("Simüle Et 🚀", type="primary"):
-    if not api_key:
-        st.error("GEMINI_API_KEY bulunamadı.")
-    elif not user_input.strip():
-        st.warning("Lütfen Türkiye'den bir bölge ve sıcaklık girin.")
-    else:
-        with st.spinner("İklim verileri ve bitki örtüsü hazırlanıyor..."):
-            try:
-                q = " ".join(user_input.strip().split())
-                analysis_text, flora_detail, audio_data, image_data = (
-                    generate_simulation_v12(q)
-                )
-
-                st.subheader("Coğrafi Analiz")
-                st.markdown(
-                    f'<div class="analysis-card">{analysis_text}</div>',
-                    unsafe_allow_html=True
-                )
-
-                if flora_detail:
-                    st.markdown(
-                        f'<div class="flora-card">'
-                        f'<div class="flora-title">🌱 Bölgenin Doğal Bitki Örtüsü (Flora)</div>'
-                        f'<div>{flora_detail}</div></div>',
-                        unsafe_allow_html=True
-                    )
-
-                st.audio(audio_data, format="audio/mp3")
-
-                if image_data:
-                    image = Image.open(io.BytesIO(image_data))
-                    st.image(
-                        image,
-                        caption=f"{q} - İklim ve Bitki Örtüsü Görünümü",
-                        use_container_width=True
-                    )
-            except Exception as e:
-                st.error(f"Hata Detayı: {e}")
+        "
