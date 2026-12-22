@@ -96,10 +96,3 @@ st.markdown(f"""
     """, unsafe_allow_html=True)
 
 api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
-
-SYSTEM_PROMPT = "Sen Türkiye Yüzyılı Maarif Modeli Coğrafya dersi için tasarlanmış, bilimsel gerçekliğe bağlı bir Türkiye İklim Simülatörüsün. KURAL 1: Sadece Türkiye sınırları içindeki yerler (il, ilçe, göl, dağ, ova) için analiz yap. Türkiye dışı yer yazılırsa sadece 'Bu simülatör sadece Türkiye coğrafyasını analiz etmek üzere tasarlanmıştır.' yaz. KURAL 2: Girilen sıcaklığın meteorolojik gerçekliğine sadık kal. Örneğin -12°C soğuk bir kış günüdür: kar ve kırağı oluşur ancak derin göller veya akıntılı boğazlar buzla kaplanmaz. +25°C/+30°C normal yaz günüdür: su çekilmez ve ormanlar yeşil kalır. Asla kıyamet veya aşırı abartı yapma. KURAL 3: Madde işareti veya başlık kullanma. Toplam 4 cümlelik tek paragraf yaz: İlk 2 cümlede arazi ve iklim durumunu, 3. cümlede tarım ve halka etkisini, 4. cümlede öğrenciye tek bir kısa devam sorusu sor."
-
-def call_ai_studio(model_name, payload):
-    base = "https://generativelanguage.googleapis.com/v1beta/models"
-    url = f"{base}/{model_name}:generateContent?key={api_key}"
-    res = requests.post(url, json=payload
