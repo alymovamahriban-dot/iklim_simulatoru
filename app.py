@@ -186,16 +186,4 @@ def generate_nano_banana_image(scenario_query, ref_bytes):
         edit_txt = (
             f"Keep the exact real terrain and water body of this photo intact. "
             f"Apply ONLY a subtle, realistic everyday weather adjustment: "
-            f"{visual_prompt}. Real documentary camera photo, no dramatic effects."
-        )
-        parts.append({"text": edit_txt})
-    else:
-        gen_txt = (
-            f"Realistic everyday documentary landscape photo in Turkey: "
-            f"{visual_prompt}. Natural camera look, subtle weather, "
-            f"no dramatic or apocalyptic effects, no text."
-        )
-        parts.append({"text": gen_txt})
-
-    payload = {
-        "
+            f"{visual_prompt}. Real documentary
